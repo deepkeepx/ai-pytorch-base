@@ -1,0 +1,59 @@
+name: Build and Push Multi-Arch Docker Image
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 【极度重要】清理 Runner 磁盘空间
+      # GitHub 默认 Runner 只有 14GB，构建 8.7GB 的 GPU 镜像必定爆盘
+      - name: Free Disk Space (Ubuntu)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 构建并推送 CPU 版本
+      - name: Build and Push CPU Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            TARGET_DEVICE=cpu
+          push: true
+          tags: deepkeepx/ai-pytorch-base:v1.0.0-cpu
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 构建并推送 GPU 版本
+      - name: Build and Push GPU Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          build-args: |
+            TARGET_DEVICE=gpu
+          push: true
+          tags: deepkeepx/ai-pytorch-base:v1.0.0-gpu
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
